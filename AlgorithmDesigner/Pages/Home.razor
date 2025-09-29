@@ -1,0 +1,318 @@
+@page "/"
+
+<PageTitle>Algoritma Tasarım Aracı</PageTitle>
+
+<div class="page-container">
+    <section class="intro">
+        <h1>Algoritma Tasarım Aracı</h1>
+        <p>
+            Adımlarınızı sıralayın, aralarındaki geçişleri belirleyin ve tek tıkla Mermaid flowchart diyagramlarına dönüştürün.
+            Her çalışma kaydedilir ve görsel olarak görüntülenir.
+        </p>
+    </section>
+
+    <section class="workspace">
+        <h2>Yeni Çalışma</h2>
+        <div class="form-grid">
+            <div class="form-group">
+                <label for="titleInput">Çalışma Başlığı</label>
+                <input id="titleInput" class="form-control" @bind="currentTitle" placeholder="Örn. Kullanıcı Giriş Algoritması" />
+            </div>
+        </div>
+
+        <div class="form-grid">
+            <fieldset>
+                <legend>Adım Ekle</legend>
+                <div class="form-row">
+                    <input class="form-control" @bind="newStep.Id" placeholder="Adım Kimliği (örn. A1)" />
+                    <select class="form-select" @bind="newStep.Type">
+                        @foreach (var option in StepTypeOptions)
+                        {
+                            <option value="@option.Value">@option.Label</option>
+                        }
+                    </select>
+                </div>
+                <textarea class="form-control" @bind="newStep.Description" placeholder="Adım açıklaması"></textarea>
+                <button class="btn btn-secondary" @onclick="AddStep">Adımı Kaydet</button>
+            </fieldset>
+
+            <fieldset>
+                <legend>Bağlantı Ekle</legend>
+                <div class="form-row">
+                    <input class="form-control" @bind="newConnection.From" placeholder="Başlangıç (örn. A1)" />
+                    <input class="form-control" @bind="newConnection.To" placeholder="Hedef (örn. A2)" />
+                </div>
+                <input class="form-control" @bind="newConnection.Label" placeholder="Bağlantı etiketi (örn. Evet)" />
+                <button class="btn btn-secondary" @onclick="AddConnection">Bağlantıyı Kaydet</button>
+            </fieldset>
+        </div>
+
+        <div class="lists">
+            <div>
+                <h3>Adımlar</h3>
+                @if (steps.Count == 0)
+                {
+                    <p class="muted">Henüz adım eklenmedi.</p>
+                }
+                else
+                {
+                    <ol>
+                        @foreach (var step in steps)
+                        {
+                            <li>
+                                <strong>@step.Id</strong> — @step.Description
+                                <span class="badge">@GetStepTypeDisplay(step.Type)</span>
+                            </li>
+                        }
+                    </ol>
+                }
+            </div>
+            <div>
+                <h3>Bağlantılar</h3>
+                @if (connections.Count == 0)
+                {
+                    <p class="muted">Henüz bağlantı eklenmedi.</p>
+                }
+                else
+                {
+                    <ul>
+                        @foreach (var connection in connections)
+                        {
+                            <li>
+                                @connection.From → @connection.To
+                                @if (!string.IsNullOrWhiteSpace(connection.Label))
+                                {
+                                    <span class="badge">@connection.Label</span>
+                                }
+                            </li>
+                        }
+                    </ul>
+                }
+            </div>
+        </div>
+
+        <div class="actions">
+            <button class="btn btn-primary" @onclick="SaveDiagram">Şemayı Göster</button>
+            <button class="btn btn-link" @onclick="ResetWorkspace">Çalışmayı Temizle</button>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(statusMessage))
+        {
+            <p class="@statusCss">@statusMessage</p>
+        }
+    </section>
+
+    <section class="diagrams">
+        <h2>Kayıtlı Çalışmalar</h2>
+        @if (diagrams.Count == 0)
+        {
+            <p class="muted">Henüz bir şema oluşturulmadı. Adımları girerek başlayın.</p>
+        }
+        else
+        {
+            @foreach (var diagram in diagrams)
+            {
+                <article class="diagram-card">
+                    <header>
+                        <h3>@diagram.Title</h3>
+                        <time datetime="@diagram.CreatedAt.ToString("o")">@diagram.CreatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</time>
+                    </header>
+                    <div class="diagram-viewer">
+                        <MermaidDiagramViewer Diagram="diagram" />
+                    </div>
+                    <details>
+                        <summary>Mermaid Kodunu Göster</summary>
+                        <pre>@diagram.Code</pre>
+                    </details>
+                </article>
+            }
+        }
+    </section>
+</div>
+
+@code {
+    private readonly List<AlgorithmStep> steps = new();
+    private readonly List<AlgorithmConnection> connections = new();
+    private readonly List<MermaidDiagram> diagrams = new();
+
+    private AlgorithmStep newStep = new() { Type = StepType.Process };
+    private AlgorithmConnection newConnection = new();
+    private string currentTitle = string.Empty;
+    private string? statusMessage;
+    private string statusCss = string.Empty;
+
+    private IEnumerable<(StepType Value, string Label)> StepTypeOptions => Enum.GetValues<StepType>()
+        .Select(type => (type, GetStepTypeDisplay(type)));
+
+    private void AddStep()
+    {
+        ClearStatus();
+
+        if (string.IsNullOrWhiteSpace(newStep.Id))
+        {
+            SetStatus("Adım kimliği boş olamaz.", "text-danger");
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(newStep.Description))
+        {
+            SetStatus("Adım açıklaması boş olamaz.", "text-danger");
+            return;
+        }
+
+        var trimmedId = newStep.Id.Trim();
+        if (steps.Any(s => string.Equals(s.Id, trimmedId, StringComparison.OrdinalIgnoreCase)))
+        {
+            SetStatus($"{trimmedId} kimliğine sahip bir adım zaten mevcut.", "text-danger");
+            return;
+        }
+
+        steps.Add(new AlgorithmStep
+        {
+            Id = trimmedId,
+            Description = newStep.Description.Trim(),
+            Type = newStep.Type
+        });
+
+        newStep = new AlgorithmStep { Type = StepType.Process };
+        SetStatus("Adım başarıyla eklendi.", "text-success");
+    }
+
+    private void AddConnection()
+    {
+        ClearStatus();
+
+        if (string.IsNullOrWhiteSpace(newConnection.From) || string.IsNullOrWhiteSpace(newConnection.To))
+        {
+            SetStatus("Bağlantı için başlangıç ve hedef zorunludur.", "text-danger");
+            return;
+        }
+
+        var fromId = newConnection.From.Trim();
+        var toId = newConnection.To.Trim();
+
+        if (!steps.Any(s => string.Equals(s.Id, fromId, StringComparison.OrdinalIgnoreCase)))
+        {
+            SetStatus($"{fromId} adımı bulunamadı.", "text-danger");
+            return;
+        }
+
+        if (!steps.Any(s => string.Equals(s.Id, toId, StringComparison.OrdinalIgnoreCase)))
+        {
+            SetStatus($"{toId} adımı bulunamadı.", "text-danger");
+            return;
+        }
+
+        connections.Add(new AlgorithmConnection
+        {
+            From = fromId,
+            To = toId,
+            Label = string.IsNullOrWhiteSpace(newConnection.Label) ? null : newConnection.Label.Trim()
+        });
+
+        newConnection = new AlgorithmConnection();
+        SetStatus("Bağlantı başarıyla eklendi.", "text-success");
+    }
+
+    private void SaveDiagram()
+    {
+        ClearStatus();
+
+        if (steps.Count == 0)
+        {
+            SetStatus("Şema oluşturmak için en az bir adım ekleyin.", "text-danger");
+            return;
+        }
+
+        var code = BuildMermaidCode();
+        var title = string.IsNullOrWhiteSpace(currentTitle)
+            ? $"Çalışma {diagrams.Count + 1}"
+            : currentTitle.Trim();
+
+        var diagram = new MermaidDiagram(title, code);
+        diagrams.Insert(0, diagram);
+
+        SetStatus($"{title} kaydedildi.", "text-success");
+        ResetWorkspace();
+    }
+
+    private void ResetWorkspace()
+    {
+        steps.Clear();
+        connections.Clear();
+        newStep = new AlgorithmStep { Type = StepType.Process };
+        newConnection = new AlgorithmConnection();
+        currentTitle = string.Empty;
+    }
+
+    private string BuildMermaidCode()
+    {
+        var builder = new StringBuilder();
+        builder.AppendLine("flowchart TD");
+
+        foreach (var step in steps)
+        {
+            builder.AppendLine($"    {FormatNode(step)}");
+        }
+
+        foreach (var connection in connections)
+        {
+            builder.AppendLine($"    {FormatConnection(connection)}");
+        }
+
+        return builder.ToString();
+    }
+
+    private static string FormatNode(AlgorithmStep step)
+    {
+        var label = EscapeMermaidText(step.Description);
+        return step.Type switch
+        {
+            StepType.StartEnd => $"{step.Id}([{label}])",
+            StepType.InputOutput => $"{step.Id}[/ {label} /]",
+            StepType.Decision => $"{step.Id}{{{label}}}",
+            _ => $"{step.Id}[{label}]"
+        };
+    }
+
+    private static string FormatConnection(AlgorithmConnection connection)
+    {
+        var label = string.IsNullOrWhiteSpace(connection.Label)
+            ? string.Empty
+            : $"|{EscapeMermaidText(connection.Label)}|";
+        return $"{connection.From} -->{label} {connection.To}";
+    }
+
+    private static string EscapeMermaidText(string value)
+    {
+        return value
+            .Replace("\\", "\\\\")
+            .Replace("[", "&#91;")
+            .Replace("]", "&#93;")
+            .Replace("{", "&#123;")
+            .Replace("}", "&#125;")
+            .Replace("\"", "\\\"")
+            .Replace("\n", "<br/>");
+    }
+
+    private string GetStepTypeDisplay(StepType type) => type switch
+    {
+        StepType.StartEnd => "Başlangıç/Bitiş",
+        StepType.Process => "İşlem",
+        StepType.InputOutput => "Girdi/Çıktı",
+        StepType.Decision => "Karar",
+        _ => type.ToString()
+    };
+
+    private void SetStatus(string message, string css)
+    {
+        statusMessage = message;
+        statusCss = css;
+    }
+
+    private void ClearStatus()
+    {
+        statusMessage = null;
+        statusCss = string.Empty;
+    }
+}

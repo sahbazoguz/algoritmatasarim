@@ -1,0 +1,24 @@
+<nav class="navbar">
+    <div class="brand">Algoritma Tasarım Aracı</div>
+    <button title="Menüyü aç/kapat" class="navbar-toggler" @onclick="ToggleNavMenu">
+        <span class="navbar-toggler-icon"></span>
+    </button>
+</nav>
+
+<div class="@NavMenuCssClass nav-links" @onclick="ToggleNavMenu">
+    <NavLink class="nav-link" href="" Match="NavLinkMatch.All">
+        <span class="icon" aria-hidden="true">📈</span>
+        Çalışmalar
+    </NavLink>
+</div>
+
+@code {
+    private bool collapseNavMenu = true;
+
+    private string? NavMenuCssClass => collapseNavMenu ? "collapse" : null;
+
+    private void ToggleNavMenu()
+    {
+        collapseNavMenu = !collapseNavMenu;
+    }
+}

@@ -1,0 +1,33 @@
+@using AlgorithmDesigner.Models
+@implements IAsyncDisposable
+@inject IJSRuntime JSRuntime
+
+<div class="mermaid" @ref="container"></div>
+
+@code {
+    [Parameter]
+    public MermaidDiagram Diagram { get; set; } = default!;
+
+    private ElementReference container;
+    private IJSObjectReference? module;
+    private string? renderedKey;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        module ??= await JSRuntime.InvokeAsync<IJSObjectReference>("import", "./js/mermaidInterop.js");
+
+        if (renderedKey != Diagram.UniqueKey)
+        {
+            renderedKey = Diagram.UniqueKey;
+            await module.InvokeVoidAsync("renderMermaid", container, Diagram.Code, Diagram.UniqueKey);
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (module is not null)
+        {
+            await module.DisposeAsync();
+        }
+    }
+}
