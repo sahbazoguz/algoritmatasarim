@@ -1,0 +1,16 @@
+AlgorithmDesigner/bin/
+AlgorithmDesigner/obj/
+**/bin/
+**/obj/
+**/*.user
+**/*.userosscache
+**/*.suo
+**/*.cache
+**/*.pdb
+**/*.mdb
+**/*.opendb
+*.dbmdl
+*.jfm
+*.log
+*.DS_Store
+Thumbs.db
